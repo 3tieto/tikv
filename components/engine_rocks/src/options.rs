@@ -74,7 +74,17 @@ fn build_read_opts(iter_opts: engine_traits::IterOptions) -> RawReadOptions {
     } else if iter_opts.prefix_same_as_start() {
         opts.set_prefix_same_as_start(true);
     }
-    opts.set_adaptive_readahead(iter_opts.adaptive_readahead());
+    // Opt uncached full-order scans into cross-file readahead in AnyDB.
+    static SCAN_READAHEAD: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        std::env::var("ANYDB_TIKV_SCAN_READAHEAD").as_deref() == Ok("1")
+    });
+    opts.set_adaptive_readahead(
+        iter_opts.adaptive_readahead()
+            || (iter_opts.total_order_seek_used()
+                && !iter_opts.prefix_same_as_start()
+                && !iter_opts.fill_cache()
+                && *SCAN_READAHEAD),
+    );
 
     if iter_opts.hint_min_ts().is_some() || iter_opts.hint_max_ts().is_some() {
         opts.set_table_filter(TsFilter::new(
