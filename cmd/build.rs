@@ -50,5 +50,18 @@ fn main() {
 
     let tool = cc::Build::default().get_compiler();
     link_cpp(&tool);
-    // Maybe we can link more sys libraries.
+    if env!("CARGO_PKG_NAME") == "tikv-server" {
+        println!("cargo:rerun-if-env-changed=TIKV_BUILD_IO_URING");
+        if std::env::var("TIKV_BUILD_IO_URING").as_deref() == Ok("1") {
+            println!("cargo:rerun-if-changed=io_uring.cc");
+            // RocksDB references the hook weakly, so retain its object explicitly.
+            cc::Build::new()
+                .cpp(true)
+                .cpp_link_stdlib(None)
+                .file("io_uring.cc")
+                .link_lib_modifier("+whole-archive")
+                .compile("tikv_io_uring");
+            println!("cargo:rustc-link-lib=static=uring");
+        }
+    }
 }
